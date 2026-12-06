@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothSocket
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -36,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -147,6 +149,7 @@ fun label(u: UUID): String {
 fun buildInfo(d: BluetoothDevice): String {
     val sb = StringBuilder()
     sb.appendLine("Name: ${d.name}")
+    sb.appendLine("Address prefix: ${d.address.substring(0, 8)}")
     val t = when (d.type) {
         BluetoothDevice.DEVICE_TYPE_CLASSIC -> "Classic"
         BluetoothDevice.DEVICE_TYPE_LE -> "BLE only"
@@ -194,6 +197,18 @@ suspend fun probeAll(d: BluetoothDevice): String {
 
 // ---------- Earbuds tab ----------
 
+class Link { var sock: BluetoothSocket? = null }
+
+fun hexOf(b: ByteArray, n: Int): String = (0 until n).joinToString(" ") { "%02x".format(b[it]) }
+
+fun parseHex(s: String): ByteArray? {
+    val t = s.replace(Regex("[^0-9a-fA-F]"), "")
+    if (t.isEmpty() || t.length % 2 != 0) return null
+    return ByteArray(t.length / 2) { t.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+}
+
+val SPP: UUID = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
+
 @SuppressLint("MissingPermission")
 @Composable
 fun EarbudsTab(ok: Boolean, ask: () -> Unit) {
@@ -203,6 +218,9 @@ fun EarbudsTab(ok: Boolean, ask: () -> Unit) {
     var selected by remember { mutableStateOf(Store.target(ctx)) }
     var report by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    val link = remember { Link() }
+    var log by remember { mutableStateOf("") }
+    var hexIn by remember { mutableStateOf("") }
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!ok) {
@@ -246,6 +264,59 @@ fun EarbudsTab(ok: Boolean, ask: () -> Unit) {
                     busy = false
                 }
             }) { Text("Probe custom channels") }
+        }
+        if (dev != null) {
+            Text("3. Listen on the serial channel", style = MaterialTheme.typography.titleMedium)
+            Text("Tap Connect, then use the touch controls on the earbuds (for example change ANC or the mode) and watch for data.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    try { link.sock?.close() } catch (_: Exception) {}
+                    log = "Connecting\u2026"
+                    Thread {
+                        try {
+                            adapter?.cancelDiscovery()
+                            val sk = dev.createRfcommSocketToServiceRecord(SPP)
+                            link.sock = sk
+                            sk.connect()
+                            log = (log + "\nConnected").takeLast(6000)
+                            val buf = ByteArray(1024)
+                            while (true) {
+                                val n = sk.inputStream.read(buf)
+                                if (n < 0) break
+                                log = (log + "\nRX " + hexOf(buf, n)).takeLast(6000)
+                            }
+                            log = (log + "\nClosed").takeLast(6000)
+                        } catch (e: Exception) {
+                            log = (log + "\nClosed: " + e.message).takeLast(6000)
+                        }
+                    }.start()
+                }) { Text("Connect and listen") }
+                OutlinedButton(onClick = { try { link.sock?.close() } catch (_: Exception) {} }) { Text("Disconnect") }
+            }
+            OutlinedTextField(
+                value = hexIn, onValueChange = { hexIn = it },
+                label = { Text("Hex bytes to send (advanced)") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedButton(onClick = {
+                val b = parseHex(hexIn)
+                val sk = link.sock
+                if (b == null) log += "\nBad hex"
+                else if (sk == null || !sk.isConnected) log += "\nNot connected"
+                else Thread {
+                    try {
+                        sk.outputStream.write(b)
+                        sk.outputStream.flush()
+                        log = (log + "\nTX " + hexOf(b, b.size)).takeLast(6000)
+                    } catch (e: Exception) {
+                        log = (log + "\nSend failed: " + e.message).takeLast(6000)
+                    }
+                }.start()
+            }) { Text("Send") }
+            if (log.isNotEmpty()) {
+                SelectionContainer { Text(log) }
+                OutlinedButton(onClick = { copyText(ctx, log) }) { Text("Copy log") }
+            }
         }
         if (report.isNotEmpty()) {
             SelectionContainer { Text(report) }
