@@ -16,6 +16,8 @@ import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -64,6 +66,7 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -271,23 +274,34 @@ fun EarbudsTab(ok: Boolean, ask: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
                     try { link.sock?.close() } catch (_: Exception) {}
-                    log = "Connecting\u2026"
+                    log = "Connecting\u2026 (gives up after 15 s)"
+                    val main = Handler(Looper.getMainLooper())
+                    val add = { line: String -> main.post { log = (log + "\n" + line).takeLast(6000) } }
+                    val up = AtomicBoolean(false)
                     Thread {
                         try {
                             adapter?.cancelDiscovery()
                             val sk = dev.createRfcommSocketToServiceRecord(SPP)
                             link.sock = sk
+                            Thread {
+                                try { Thread.sleep(15000) } catch (_: Exception) {}
+                                if (!up.get()) {
+                                    add("Timed out, closing")
+                                    try { sk.close() } catch (_: Exception) {}
+                                }
+                            }.start()
                             sk.connect()
-                            log = (log + "\nConnected").takeLast(6000)
+                            up.set(true)
+                            add("Connected")
                             val buf = ByteArray(1024)
                             while (true) {
                                 val n = sk.inputStream.read(buf)
                                 if (n < 0) break
-                                log = (log + "\nRX " + hexOf(buf, n)).takeLast(6000)
+                                add("RX " + hexOf(buf, n))
                             }
-                            log = (log + "\nClosed").takeLast(6000)
+                            add("Closed")
                         } catch (e: Exception) {
-                            log = (log + "\nClosed: " + e.message).takeLast(6000)
+                            add("Error: " + e.message)
                         }
                     }.start()
                 }) { Text("Connect and listen") }
@@ -307,9 +321,9 @@ fun EarbudsTab(ok: Boolean, ask: () -> Unit) {
                     try {
                         sk.outputStream.write(b)
                         sk.outputStream.flush()
-                        log = (log + "\nTX " + hexOf(b, b.size)).takeLast(6000)
+                        Handler(Looper.getMainLooper()).post { log = (log + "\nTX " + hexOf(b, b.size)).takeLast(6000) }
                     } catch (e: Exception) {
-                        log = (log + "\nSend failed: " + e.message).takeLast(6000)
+                        Handler(Looper.getMainLooper()).post { log = (log + "\nSend failed: " + e.message).takeLast(6000) }
                     }
                 }.start()
             }) { Text("Send") }
