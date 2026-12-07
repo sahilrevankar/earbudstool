@@ -15,6 +15,9 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.example.earbudstool.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -132,7 +136,12 @@ fun HomeScreen(granted: Boolean, go: (Int) -> Unit) {
             Spacer(Modifier.width(8.dp))
             Text(if (connected) "Connected" else "Not connected", color = Muted, fontSize = 14.sp)
         }
-        EarbudsArt()
+        Image(
+            painter = painterResource(R.drawable.earbuds_hero),
+            contentDescription = "NuR Epic ANC earbuds",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().height(230.dp)
+        )
         if (addr == null) {
             Panel {
                 Text("Choose your earbuds to get started", fontSize = 16.sp)
