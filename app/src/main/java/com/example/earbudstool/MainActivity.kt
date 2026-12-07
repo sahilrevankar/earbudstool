@@ -280,7 +280,6 @@ fun EarbudsTab(ok: Boolean, ask: () -> Unit) {
                     val up = AtomicBoolean(false)
                     Thread {
                         try {
-                            adapter?.cancelDiscovery()
                             val sk = dev.createRfcommSocketToServiceRecord(SPP)
                             link.sock = sk
                             Thread {
