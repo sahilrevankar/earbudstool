@@ -175,6 +175,20 @@ fun HomeScreen(granted: Boolean, go: (Int) -> Unit) {
                     Pill("Both", Modifier.weight(1f)) { Tone.play(true, true) }
                 }
             }
+            var overlayOn by remember { mutableStateOf(canOverlay(ctx)) }
+            LaunchedEffect(Unit) { overlayOn = canOverlay(ctx) }
+            if (!overlayOn) {
+                Panel {
+                    Caps("Connect popup")
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Show a floating card with your earbuds' photo whenever they connect, instead of a plain notification.",
+                        color = Muted, fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Pill("Enable floating popup", filled = true) { askOverlay(ctx) }
+                }
+            }
             val p = Store.p(ctx)
             Panel {
                 Caps("Last seen")

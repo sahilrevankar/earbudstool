@@ -72,6 +72,7 @@ class DisconnectReceiver : BroadcastReceiver() {
 fun perms(): Array<String> {
     val l = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
     if (Build.VERSION.SDK_INT >= 31) l.add(Manifest.permission.BLUETOOTH_CONNECT)
+    if (Build.VERSION.SDK_INT >= 33) l.add(Manifest.permission.POST_NOTIFICATIONS)
     return l.toTypedArray()
 }
 

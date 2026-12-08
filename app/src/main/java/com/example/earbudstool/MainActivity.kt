@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Bg.toArgb()
         window.navigationBarColor = PanelC.toArgb()
+        ensureChannel(this)
         setContent { BudsTheme { App() } }
     }
 }
