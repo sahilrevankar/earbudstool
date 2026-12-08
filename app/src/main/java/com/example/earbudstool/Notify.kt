@@ -57,6 +57,8 @@ class ConnectReceiver : BroadcastReceiver() {
         val svc = Intent(c, OverlayService::class.java)
             .putExtra("name", d.name ?: "Earbuds")
             .putExtra("battery", batt)
-        try { c.startService(svc) } catch (_: Exception) {}
+        try {
+            androidx.core.content.ContextCompat.startForegroundService(c, svc)
+        } catch (_: Exception) {}
     }
 }

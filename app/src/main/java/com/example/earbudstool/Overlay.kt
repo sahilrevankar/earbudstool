@@ -20,6 +20,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.app.NotificationCompat
 
 fun canOverlay(c: Context): Boolean = Settings.canDrawOverlays(c)
 
@@ -40,8 +41,27 @@ class OverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val name = intent?.getStringExtra("name") ?: "Earbuds"
         val battery = intent?.getIntExtra("battery", -1) ?: -1
+        startAsForeground()
         showCard(name, battery)
         return START_NOT_STICKY
+    }
+
+    private fun startAsForeground() {
+        ensureChannel(this)
+        val n = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setContentTitle("Earbuds connected")
+            .setContentText("Showing the connect popup")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true)
+            .build()
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NOTIF_ID + 1, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIF_ID + 1, n)
+            }
+        } catch (_: Exception) {}
     }
 
     private fun dp(v: Int): Int = TypedValue.applyDimension(
@@ -51,7 +71,7 @@ class OverlayService : Service() {
     private fun showCard(name: String, battery: Int) {
         if (!canOverlay(this)) {
             showQuickConnect(this, name, battery.takeIf { it in 0..100 })
-            stopSelf()
+            handler.postDelayed({ stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }, 300)
             return
         }
         remove()
@@ -60,47 +80,38 @@ class OverlayService : Service() {
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(18))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(26), dp(26), dp(26), dp(24))
             background = GradientDrawable().apply {
-                cornerRadius = dp(22).toFloat()
+                cornerRadius = dp(26).toFloat()
                 setColor(PanelC.toArgb())
                 setStroke(dp(1), LineC.toArgb())
             }
         }
 
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val img = ImageView(this).apply {
-            setImageResource(R.drawable.earbuds_hero)
-            layoutParams = LinearLayout.LayoutParams(dp(84), dp(84))
-        }
-        row.addView(img)
-
-        val textCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(14)
-            }
-        }
         val title = TextView(this).apply {
             text = name
             setTextColor(TextC.toArgb())
-            textSize = 17f
+            textSize = 19f
+            gravity = Gravity.CENTER
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
+        card.addView(title)
+
         val subtitle = TextView(this).apply {
-            text = if (battery in 0..100) "Connected \u00b7 $battery% battery" else "Connected"
+            text = if (battery in 0..100) "Connected to this phone · $battery% battery" else "Connected to this phone"
             setTextColor(Muted.toArgb())
             textSize = 13f
-            setPadding(0, dp(3), 0, 0)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, dp(18))
         }
-        textCol.addView(title)
-        textCol.addView(subtitle)
-        row.addView(textCol)
-        card.addView(row)
+        card.addView(subtitle)
+
+        val img = ImageView(this).apply {
+            setImageResource(R.drawable.earbuds_hero)
+            layoutParams = LinearLayout.LayoutParams(dp(150), dp(150))
+        }
+        card.addView(img)
 
         val button = TextView(this).apply {
             text = "Open controls"
@@ -108,14 +119,14 @@ class OverlayService : Service() {
             textSize = 14f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(0, dp(13), 0, dp(13))
+            setPadding(dp(30), dp(13), dp(30), dp(13))
             background = GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat()
+                cornerRadius = dp(24).toFloat()
                 setColor(Accent.toArgb())
             }
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(16) }
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(22) }
             setOnClickListener {
                 val open = Intent(this@OverlayService, MainActivity::class.java)
                 open.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -131,25 +142,22 @@ class OverlayService : Service() {
             @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_SYSTEM_ALERT
 
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             android.graphics.PixelFormat.TRANSLUCENT
         )
-        params.gravity = Gravity.BOTTOM
-        params.x = dp(14)
-        params.y = dp(28)
-        val wrapper = LinearLayout(this).apply {
-            setPadding(dp(0), 0, dp(14), 0)
-            addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        }
+        params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        params.y = dp(36)
         try {
-            manager.addView(wrapper, params)
-            view = wrapper
-            handler.postDelayed({ remove() }, 7000)
+            manager.addView(card, params)
+            view = card
+            handler.postDelayed({ remove(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }, 7000)
         } catch (e: Exception) {
             showQuickConnect(this, name, battery.takeIf { it in 0..100 })
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
         }
     }
 
@@ -161,6 +169,7 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         remove()
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
         super.onDestroy()
     }
 }
