@@ -78,16 +78,32 @@ class OverlayService : Service() {
         val manager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         wm = manager
 
+        val handle = View(this).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(3).toFloat()
+                setColor(LineC.toArgb())
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(22)
+            }
+        }
+
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(26), dp(26), dp(26), dp(24))
+            setPadding(dp(28), dp(16), dp(28), dp(40))
             background = GradientDrawable().apply {
-                cornerRadius = dp(26).toFloat()
+                cornerRadii = floatArrayOf(
+                    dp(28).toFloat(), dp(28).toFloat(),
+                    dp(28).toFloat(), dp(28).toFloat(),
+                    0f, 0f,
+                    0f, 0f
+                )
                 setColor(PanelC.toArgb())
-                setStroke(dp(1), LineC.toArgb())
             }
         }
+        card.addView(handle)
 
         val title = TextView(this).apply {
             text = name
@@ -109,7 +125,7 @@ class OverlayService : Service() {
 
         val img = ImageView(this).apply {
             setImageResource(R.drawable.earbuds_hero)
-            layoutParams = LinearLayout.LayoutParams(dp(150), dp(150))
+            layoutParams = LinearLayout.LayoutParams(dp(190), dp(190)).apply { topMargin = dp(8); bottomMargin = dp(8) }
         }
         card.addView(img)
 
@@ -125,7 +141,7 @@ class OverlayService : Service() {
                 setColor(Accent.toArgb())
             }
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(22) }
             setOnClickListener {
                 val open = Intent(this@OverlayService, MainActivity::class.java)
@@ -142,14 +158,14 @@ class OverlayService : Service() {
             @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_SYSTEM_ALERT
 
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             android.graphics.PixelFormat.TRANSLUCENT
         )
-        params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        params.y = dp(36)
+        params.gravity = Gravity.BOTTOM
+        params.y = 0
         try {
             manager.addView(card, params)
             view = card
